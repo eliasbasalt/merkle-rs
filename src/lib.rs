@@ -123,6 +123,31 @@ pub struct Proof {
 }
 
 impl Proof {
+    /// Encodes the proof as `index || leaf_count || siblings`, with both counts as u64
+    /// little-endian and each sibling as its 32 raw bytes.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(16 + 32 * self.siblings.len());
+        out.extend_from_slice(&(self.index as u64).to_le_bytes());
+        out.extend_from_slice(&(self.leaf_count as u64).to_le_bytes());
+        for s in &self.siblings {
+            out.extend_from_slice(s);
+        }
+        out
+    }
+
+    /// Inverse of [`Proof::to_bytes`]. `None` if the length is not 16 plus a multiple of 32,
+    /// or a count doesn't fit in `usize`.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Proof> {
+        let (header, rest) = bytes.split_at_checked(16)?;
+        let (siblings, tail) = rest.as_chunks::<32>();
+        if !tail.is_empty() {
+            return None;
+        }
+        let index = u64::from_le_bytes(header[..8].try_into().unwrap()).try_into().ok()?;
+        let leaf_count = u64::from_le_bytes(header[8..].try_into().unwrap()).try_into().ok()?;
+        Some(Proof { index, leaf_count, siblings: siblings.to_vec() })
+    }
+
     pub fn verify(&self, root: &Hash, leaf: &[u8]) -> bool {
         self.compute_root(leaf).is_some_and(|r| &r == root)
     }
@@ -268,6 +293,20 @@ mod tests {
     }
 
     #[test]
+    fn proof_bytes_round_trip() {
+        let data = leaves(13);
+        let tree = MerkleTree::new(&data).unwrap();
+        for (i, leaf) in data.iter().enumerate() {
+            let proof = tree.proof(i).unwrap();
+            let bytes = proof.to_bytes();
+            assert_eq!(bytes.len(), 16 + 32 * proof.siblings.len());
+            let decoded = Proof::from_bytes(&bytes).unwrap();
+            assert_eq!(decoded, proof);
+            assert!(decoded.verify(&tree.root(), leaf));
+        }
+    }
+
+    #[test]
     fn from_leaf_hashes_matches_new() {
         for n in 1..=17 {
             let data = leaves(n);
@@ -287,6 +326,14 @@ mod tests {
         let index = tree.leaf_hashes().iter().position(|h| *h == target).unwrap();
         assert_eq!(index, 5);
         assert!(tree.proof(index).unwrap().verify(&tree.root(), b"tx-5"));
+    }
+
+    #[test]
+    fn proof_bytes_reject_bad_lengths() {
+        let bytes = MerkleTree::new(&leaves(5)).unwrap().proof(2).unwrap().to_bytes();
+        assert!(Proof::from_bytes(&bytes[..15]).is_none());
+        assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
+        assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
     }
 
     #[test]

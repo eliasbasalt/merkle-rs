@@ -29,4 +29,6 @@ If you store leaf hashes rather than leaf data, `MerkleTree::from_leaf_hashes(ha
 
 `tree.leaf_hashes()` returns the hashed leaves in order. Search it to find which index to prove when you know a leaf but not its position.
 
+`Proof::to_bytes` writes a proof as the index and leaf count (u64, little-endian) followed by the sibling hashes, so a proof for a tree of n leaves is at most 16 + 32 * ceil(log2 n) bytes. `Proof::from_bytes` reads it back and returns `None` for a length that can't be a proof. It only checks the shape. Whether the proof is valid is still up to `verify`.
+
 MIT licensed.
