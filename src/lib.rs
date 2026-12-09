@@ -114,14 +114,23 @@ impl Proof {
         self.compute_root(leaf).is_some_and(|r| &r == root)
     }
 
+    /// Same as [`Proof::verify`], for a leaf hash already computed with [`hash_leaf`].
+    pub fn verify_leaf_hash(&self, root: &Hash, leaf_hash: &Hash) -> bool {
+        self.root_from_leaf_hash(leaf_hash).is_some_and(|r| &r == root)
+    }
+
     /// The root this proof implies for `leaf`, for checking against a set of accepted roots
     /// instead of a single one. `None` if the proof is malformed: an index past the leaf count,
     /// or too few or too many siblings for the tree's shape.
     pub fn compute_root(&self, leaf: &[u8]) -> Option<Hash> {
+        self.root_from_leaf_hash(&hash_leaf(leaf))
+    }
+
+    fn root_from_leaf_hash(&self, leaf_hash: &Hash) -> Option<Hash> {
         if self.index >= self.leaf_count {
             return None;
         }
-        let mut hash = hash_leaf(leaf);
+        let mut hash = *leaf_hash;
         let mut siblings = self.siblings.iter();
         let mut idx = self.index;
         let mut width = self.leaf_count;
@@ -231,6 +240,18 @@ mod tests {
         let mut extra = proof.clone();
         extra.siblings.push([0; 32]);
         assert_eq!(extra.compute_root(&data[8]), None);
+    }
+
+    #[test]
+    fn verify_leaf_hash_matches_verify() {
+        let data = leaves(6);
+        let tree = MerkleTree::new(&data).unwrap();
+        let root = tree.root();
+        for (i, leaf) in data.iter().enumerate() {
+            let proof = tree.proof(i).unwrap();
+            assert!(proof.verify_leaf_hash(&root, &hash_leaf(leaf)));
+            assert!(!proof.verify_leaf_hash(&root, &hash_leaf(b"other")));
+        }
     }
 
     #[test]

@@ -23,4 +23,6 @@ A proof carries the leaf index and the leaf count, because the verifier needs bo
 
 `proof.compute_root(leaf)` returns the root a proof implies, or `None` if the proof doesn't fit the tree shape. Use it when a leaf may belong to any of several recent roots: compute once and look the result up, instead of calling `verify` against each root.
 
+`proof.verify_leaf_hash(&root, &leaf_hash)` does the same check when you only hold the leaf's hash, as computed by `hash_leaf`.
+
 MIT licensed.
