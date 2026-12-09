@@ -71,6 +71,7 @@ invalid
 | `tree.len()` | Number of leaves. |
 | `tree.leaf_hashes()` | The hashed leaves in order. Search it to find which index to prove. |
 | `tree.proof(i)` | Proof for leaf `i`. `None` if `i` is out of range. |
+| `tree.update(i, leaf)` | Replaces leaf `i` and rehashes its path to the root, one hash per level. `false` if `i` is out of range. |
 | `proof.verify(&root, leaf)` | `true` only if the proof is well formed and leads to `root`. Takes the raw leaf. |
 | `proof.verify_leaf_hash(&root, &hash)` | Same, given the leaf's hash instead of its data. |
 | `proof.compute_root(leaf)` | The root the proof implies, or `None` if it's malformed. Useful when any of several recent roots is acceptable. |
@@ -108,7 +109,7 @@ Building costs one SHA-256 per leaf and one per inner node. Verifying costs one 
 
 ## Limits
 
-- The whole tree is held in memory, about 64 bytes per leaf across all levels. There is no incremental append; adding a leaf means building a new tree.
+- The whole tree is held in memory, about 64 bytes per leaf across all levels. Changing a leaf is cheap with `update`, but there is no append: adding a leaf changes the leaf count and so the root, and means building a new tree.
 - One leaf per proof. Proving many leaves repeats the shared upper siblings; multiproofs aren't implemented.
 - SHA-256 only.
 

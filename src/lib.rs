@@ -98,6 +98,26 @@ impl MerkleTree {
         false
     }
 
+    /// Replaces leaf `index` and rehashes only its path to the root: one hash per level instead
+    /// of rebuilding the whole tree. Returns `false`, changing nothing, if `index` is out of range.
+    pub fn update(&mut self, index: usize, leaf: &[u8]) -> bool {
+        if index >= self.len() {
+            return false;
+        }
+        self.levels[0][index] = hash_leaf(leaf);
+        let mut idx = index;
+        for level in 1..self.levels.len() {
+            let parent = idx / 2;
+            let below = &self.levels[level - 1];
+            self.levels[level][parent] = match below.get(2 * parent + 1) {
+                Some(right) => hash_node(&below[2 * parent], right),
+                None => below[2 * parent],
+            };
+            idx = parent;
+        }
+        true
+    }
+
     pub fn proof(&self, index: usize) -> Option<Proof> {
         if index >= self.len() {
             return None;
@@ -334,6 +354,21 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn update_matches_a_rebuilt_tree() {
+        for n in 1..=17 {
+            let mut data = leaves(n);
+            let mut tree = MerkleTree::new(&data).unwrap();
+            for i in 0..n {
+                data[i] = format!("updated-{i}").into_bytes();
+                assert!(tree.update(i, &data[i]));
+                assert_eq!(tree.root(), MerkleTree::new(&data).unwrap().root(), "n = {n}, i = {i}");
+                assert!(tree.proof(i).unwrap().verify(&tree.root(), &data[i]));
+            }
+            assert!(!tree.update(n, b"out of range"));
+        }
     }
 
     #[test]

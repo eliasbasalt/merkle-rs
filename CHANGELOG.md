@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MerkleTree::update`, which replaces one leaf and rehashes only its path to the root.
+
 ## 0.2.0
 
 ### Breaking
