@@ -8,8 +8,9 @@
 //! ```
 //!
 //! Each non-empty line of the file is one leaf, so an entry like `address,amount` commits to
-//! both fields at once.
+//! both fields at once. Repeated lines are rejected, since each copy would get its own proof.
 
+use std::collections::HashMap;
 use std::process::ExitCode;
 use std::{env, fs};
 
@@ -36,6 +37,13 @@ fn main() -> ExitCode {
 fn load(path: &str) -> Result<(Vec<String>, MerkleTree), String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let entries: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    // A repeated entry would get two leaves and two valid proofs, so a member could claim twice.
+    let mut seen = HashMap::new();
+    for (i, entry) in entries.iter().enumerate() {
+        if let Some(first) = seen.insert(entry.as_str(), i) {
+            return Err(format!("{path}: entry {} repeats entry {}: {entry}", i + 1, first + 1));
+        }
+    }
     let tree = MerkleTree::new(&entries).ok_or_else(|| format!("{path} has no entries"))?;
     Ok((entries, tree))
 }

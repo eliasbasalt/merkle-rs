@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The allowlist example rejects a file with a repeated entry. Each copy got its own leaf and its own valid proof, which would let a member claim twice.
+
 ## 0.2.0
 
 ### Breaking
