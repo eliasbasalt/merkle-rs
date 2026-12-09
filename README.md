@@ -4,10 +4,11 @@
 
 A binary SHA-256 Merkle tree with inclusion proofs.
 
-Two choices that differ from the naive version:
+Three choices that differ from the naive version:
 
 - Leaves are hashed with a `0x00` prefix and inner nodes with `0x01`. Without that, the concatenation of two leaf hashes can be presented as a leaf, which is the classic second-preimage trick.
 - An odd node at the end of a level is carried up as is. Bitcoin-style trees pair it with itself, which gives `[a, b, c]` and `[a, b, c, c]` the same root (CVE-2012-2459).
+- The root is `SHA-256(0x02 || leaf_count as u64 LE || top)`. The verifier rebuilds the tree's shape from the leaf count in the proof, so that count has to be committed to. Without it, a proof for leaf 2 of `[a, b, c]` can be rewritten to claim leaf 1 of a two-leaf tree and still verify.
 
 ```rust
 use merkle::MerkleTree;
@@ -18,6 +19,6 @@ let proof = tree.proof(1).unwrap();
 assert!(proof.verify(&tree.root(), b"tx-1"));
 ```
 
-A proof carries the leaf index and the leaf count, because the verifier needs both to know which levels had no sibling.
+A proof carries the leaf index and the leaf count, because the verifier needs both to know which levels had no sibling. The root binds the count, so neither can be changed without breaking the proof.
 
 MIT licensed.

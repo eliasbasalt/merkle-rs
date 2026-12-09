@@ -4,6 +4,10 @@
 //! never be passed off as an inner node. When a level has an odd number of nodes, the last one
 //! is carried up unchanged instead of being paired with itself. Duplicating it would give
 //! `[a, b, c]` and `[a, b, c, c]` the same root.
+//!
+//! The root also commits to the number of leaves. A proof carries its leaf count, and the
+//! verifier walks the tree shape that count implies, so the count has to be bound to the root.
+//! Otherwise a proof for leaf 2 of 3 can be rewritten as a proof for leaf 1 of 2 and still verify.
 
 // Runs the README's code blocks as doctests, so the example there can't drift from the API.
 #[cfg(doctest)]
@@ -16,9 +20,19 @@ pub type Hash = [u8; 32];
 
 const LEAF_PREFIX: u8 = 0x00;
 const NODE_PREFIX: u8 = 0x01;
+const ROOT_PREFIX: u8 = 0x02;
 
 pub fn hash_leaf(data: &[u8]) -> Hash {
     Sha256::new().chain_update([LEAF_PREFIX]).chain_update(data).finalize().into()
+}
+
+fn hash_root(top: &Hash, leaf_count: usize) -> Hash {
+    Sha256::new()
+        .chain_update([ROOT_PREFIX])
+        .chain_update((leaf_count as u64).to_le_bytes())
+        .chain_update(top)
+        .finalize()
+        .into()
 }
 
 fn hash_node(left: &Hash, right: &Hash) -> Hash {
@@ -60,7 +74,7 @@ impl MerkleTree {
     }
 
     pub fn root(&self) -> Hash {
-        self.levels.last().unwrap()[0]
+        hash_root(&self.levels.last().unwrap()[0], self.len())
     }
 
     pub fn len(&self) -> usize {
@@ -115,7 +129,7 @@ impl Proof {
             idx /= 2;
             width = width.div_ceil(2);
         }
-        siblings.next().is_none() && &hash == root
+        siblings.next().is_none() && &hash_root(&hash, self.leaf_count) == root
     }
 }
 
@@ -135,14 +149,14 @@ mod tests {
     #[test]
     fn single_leaf_root_is_its_hash() {
         let tree = MerkleTree::new(&[b"only"]).unwrap();
-        assert_eq!(tree.root(), hash_leaf(b"only"));
+        assert_eq!(tree.root(), hash_root(&hash_leaf(b"only"), 1));
         assert!(tree.proof(0).unwrap().siblings.is_empty());
     }
 
     #[test]
     fn two_leaves() {
         let tree = MerkleTree::new(&[b"a", b"b"]).unwrap();
-        assert_eq!(tree.root(), hash_node(&hash_leaf(b"a"), &hash_leaf(b"b")));
+        assert_eq!(tree.root(), hash_root(&hash_node(&hash_leaf(b"a"), &hash_leaf(b"b")), 2));
     }
 
     #[test]
@@ -199,5 +213,12 @@ mod tests {
         forged.extend_from_slice(&hash_leaf(b"a"));
         forged.extend_from_slice(&hash_leaf(b"b"));
         assert_ne!(hash_leaf(&forged), tree.root());
+    }
+
+    #[test]
+    fn proof_cannot_claim_a_smaller_tree() {
+        let tree = MerkleTree::new(&[b"a", b"b", b"c"]).unwrap();
+        let forged = Proof { index: 1, leaf_count: 2, siblings: vec![tree.levels[1][0]] };
+        assert!(!forged.verify(&tree.root(), b"c"));
     }
 }
