@@ -187,6 +187,33 @@ mod tests {
     }
 
     #[test]
+    fn rejects_any_single_change_to_a_proof() {
+        for n in 1..=12 {
+            let data = leaves(n);
+            let tree = MerkleTree::new(&data).unwrap();
+            let root = tree.root();
+            for (i, leaf) in data.iter().enumerate() {
+                let proof = tree.proof(i).unwrap();
+                for index in (0..2 * n).filter(|&j| j != i) {
+                    let tampered = Proof { index, ..proof.clone() };
+                    assert!(!tampered.verify(&root, leaf), "n={n} i={i} index={index}");
+                }
+                for leaf_count in (1..2 * n).filter(|&c| c != n) {
+                    let tampered = Proof { leaf_count, ..proof.clone() };
+                    assert!(!tampered.verify(&root, leaf), "n={n} i={i} count={leaf_count}");
+                }
+                for s in 0..proof.siblings.len() {
+                    for bit in 0..256 {
+                        let mut tampered = proof.clone();
+                        tampered.siblings[s][bit / 8] ^= 1 << (bit % 8);
+                        assert!(!tampered.verify(&root, leaf), "n={n} i={i} sibling={s} bit={bit}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rejects_extra_or_missing_siblings() {
         let data = leaves(5);
         let tree = MerkleTree::new(&data).unwrap();
