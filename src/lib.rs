@@ -5,6 +5,11 @@
 //! is carried up unchanged instead of being paired with itself. Duplicating it would give
 //! `[a, b, c]` and `[a, b, c, c]` the same root.
 
+// Runs the README's code blocks as doctests, so the example there can't drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 use sha2::{Digest, Sha256};
 
 pub type Hash = [u8; 32];
