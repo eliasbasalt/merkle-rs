@@ -25,4 +25,6 @@ A proof carries the leaf index and the leaf count, because the verifier needs bo
 
 `proof.verify_leaf_hash(&root, &leaf_hash)` does the same check when you only hold the leaf's hash, as computed by `hash_leaf`.
 
+If you store leaf hashes rather than leaf data, `MerkleTree::from_leaf_hashes(hashes)` builds the same tree without the data. The hashes must come from `hash_leaf`, which adds the `0x00` prefix; a plain SHA-256 of the data gives a different root.
+
 MIT licensed.

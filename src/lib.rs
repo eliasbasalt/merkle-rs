@@ -53,10 +53,17 @@ pub struct MerkleTree {
 impl MerkleTree {
     /// Returns `None` for an empty set of leaves, which has no meaningful root.
     pub fn new<T: AsRef<[u8]>>(leaves: &[T]) -> Option<MerkleTree> {
-        if leaves.is_empty() {
+        MerkleTree::from_leaf_hashes(leaves.iter().map(|l| hash_leaf(l.as_ref())).collect())
+    }
+
+    /// Builds the tree from leaf hashes that were already computed with [`hash_leaf`], for
+    /// callers that store leaf hashes rather than leaf data. Passing raw data hashes here
+    /// instead skips the leaf prefix and gives a different root.
+    pub fn from_leaf_hashes(leaf_hashes: Vec<Hash>) -> Option<MerkleTree> {
+        if leaf_hashes.is_empty() {
             return None;
         }
-        let mut levels = vec![leaves.iter().map(|l| hash_leaf(l.as_ref())).collect::<Vec<_>>()];
+        let mut levels = vec![leaf_hashes];
         while levels.last().unwrap().len() > 1 {
             let next = levels
                 .last()
@@ -252,6 +259,17 @@ mod tests {
             assert!(proof.verify_leaf_hash(&root, &hash_leaf(leaf)));
             assert!(!proof.verify_leaf_hash(&root, &hash_leaf(b"other")));
         }
+    }
+
+    #[test]
+    fn from_leaf_hashes_matches_new() {
+        for n in 1..=17 {
+            let data = leaves(n);
+            let hashed = data.iter().map(|l| hash_leaf(l)).collect();
+            let from_hashes = MerkleTree::from_leaf_hashes(hashed).unwrap();
+            assert_eq!(from_hashes.root(), MerkleTree::new(&data).unwrap().root(), "n = {n}");
+        }
+        assert!(MerkleTree::from_leaf_hashes(vec![]).is_none());
     }
 
     #[test]
