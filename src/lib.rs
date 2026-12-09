@@ -111,8 +111,15 @@ pub struct Proof {
 
 impl Proof {
     pub fn verify(&self, root: &Hash, leaf: &[u8]) -> bool {
+        self.compute_root(leaf).is_some_and(|r| &r == root)
+    }
+
+    /// The root this proof implies for `leaf`, for checking against a set of accepted roots
+    /// instead of a single one. `None` if the proof is malformed: an index past the leaf count,
+    /// or too few or too many siblings for the tree's shape.
+    pub fn compute_root(&self, leaf: &[u8]) -> Option<Hash> {
         if self.index >= self.leaf_count {
-            return false;
+            return None;
         }
         let mut hash = hash_leaf(leaf);
         let mut siblings = self.siblings.iter();
@@ -120,16 +127,14 @@ impl Proof {
         let mut width = self.leaf_count;
         while width > 1 {
             if idx % 2 == 1 {
-                let Some(s) = siblings.next() else { return false };
-                hash = hash_node(s, &hash);
+                hash = hash_node(siblings.next()?, &hash);
             } else if idx + 1 < width {
-                let Some(s) = siblings.next() else { return false };
-                hash = hash_node(&hash, s);
+                hash = hash_node(&hash, siblings.next()?);
             }
             idx /= 2;
             width = width.div_ceil(2);
         }
-        siblings.next().is_none() && &hash_root(&hash, self.leaf_count) == root
+        siblings.next().is_none().then(|| hash_root(&hash, self.leaf_count))
     }
 }
 
@@ -211,6 +216,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn compute_root_matches_tree_and_rejects_malformed() {
+        let data = leaves(9);
+        let tree = MerkleTree::new(&data).unwrap();
+        for (i, leaf) in data.iter().enumerate() {
+            assert_eq!(tree.proof(i).unwrap().compute_root(leaf), Some(tree.root()));
+        }
+        let proof = tree.proof(8).unwrap();
+        assert_eq!(Proof { index: 9, ..proof.clone() }.compute_root(&data[8]), None);
+        assert_eq!(Proof { siblings: vec![], ..proof.clone() }.compute_root(&data[8]), None);
+        let mut extra = proof.clone();
+        extra.siblings.push([0; 32]);
+        assert_eq!(extra.compute_root(&data[8]), None);
     }
 
     #[test]

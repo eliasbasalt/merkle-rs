@@ -21,4 +21,6 @@ assert!(proof.verify(&tree.root(), b"tx-1"));
 
 A proof carries the leaf index and the leaf count, because the verifier needs both to know which levels had no sibling. The root binds the count, so neither can be changed without breaking the proof.
 
+`proof.compute_root(leaf)` returns the root a proof implies, or `None` if the proof doesn't fit the tree shape. Use it when a leaf may belong to any of several recent roots: compute once and look the result up, instead of calling `verify` against each root.
+
 MIT licensed.
