@@ -84,6 +84,12 @@ impl MerkleTree {
         hash_root(&self.levels.last().unwrap()[0], self.len())
     }
 
+    /// The leaf hashes in order, as computed by [`hash_leaf`]. Useful for finding a leaf's index
+    /// before asking for its proof, or for storing the hashes to rebuild the tree later.
+    pub fn leaf_hashes(&self) -> &[Hash] {
+        &self.levels[0]
+    }
+
     pub fn len(&self) -> usize {
         self.levels[0].len()
     }
@@ -270,6 +276,17 @@ mod tests {
             assert_eq!(from_hashes.root(), MerkleTree::new(&data).unwrap().root(), "n = {n}");
         }
         assert!(MerkleTree::from_leaf_hashes(vec![]).is_none());
+    }
+
+    #[test]
+    fn leaf_hashes_find_a_leafs_proof() {
+        let data = leaves(7);
+        let tree = MerkleTree::new(&data).unwrap();
+        assert_eq!(tree.leaf_hashes().len(), 7);
+        let target = hash_leaf(b"tx-5");
+        let index = tree.leaf_hashes().iter().position(|h| *h == target).unwrap();
+        assert_eq!(index, 5);
+        assert!(tree.proof(index).unwrap().verify(&tree.root(), b"tx-5"));
     }
 
     #[test]

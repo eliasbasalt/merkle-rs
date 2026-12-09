@@ -27,4 +27,6 @@ A proof carries the leaf index and the leaf count, because the verifier needs bo
 
 If you store leaf hashes rather than leaf data, `MerkleTree::from_leaf_hashes(hashes)` builds the same tree without the data. The hashes must come from `hash_leaf`, which adds the `0x00` prefix; a plain SHA-256 of the data gives a different root.
 
+`tree.leaf_hashes()` returns the hashed leaves in order. Search it to find which index to prove when you know a leaf but not its position.
+
 MIT licensed.
