@@ -15,3 +15,10 @@ jobs:
       - run: cargo build --locked
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: allowlist example round trip
+        run: |
+          entry=$(sed -n 4p examples/allowlist.txt)
+          root=$(cargo run -q --example allowlist -- root examples/allowlist.txt | awk '/^root/ {print $2}')
+          proof=$(cargo run -q --example allowlist -- prove examples/allowlist.txt "$entry")
+          cargo run -q --example allowlist -- verify "$root" "$proof" "$entry"
+          ! cargo run -q --example allowlist -- verify "$root" "$proof" "${entry%,*},1"
