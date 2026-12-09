@@ -1,0 +1,198 @@
+//! A binary Merkle tree over SHA-256 with inclusion proofs.
+//!
+//! Leaves and inner nodes are hashed with different prefixes (0x00 and 0x01), so a leaf can
+//! never be passed off as an inner node. When a level has an odd number of nodes, the last one
+//! is carried up unchanged instead of being paired with itself. Duplicating it would give
+//! `[a, b, c]` and `[a, b, c, c]` the same root.
+
+use sha2::{Digest, Sha256};
+
+pub type Hash = [u8; 32];
+
+const LEAF_PREFIX: u8 = 0x00;
+const NODE_PREFIX: u8 = 0x01;
+
+pub fn hash_leaf(data: &[u8]) -> Hash {
+    Sha256::new().chain_update([LEAF_PREFIX]).chain_update(data).finalize().into()
+}
+
+fn hash_node(left: &Hash, right: &Hash) -> Hash {
+    Sha256::new()
+        .chain_update([NODE_PREFIX])
+        .chain_update(left)
+        .chain_update(right)
+        .finalize()
+        .into()
+}
+
+#[derive(Debug, Clone)]
+pub struct MerkleTree {
+    // levels[0] holds the leaf hashes, the last level holds only the root.
+    levels: Vec<Vec<Hash>>,
+}
+
+impl MerkleTree {
+    /// Returns `None` for an empty set of leaves, which has no meaningful root.
+    pub fn new<T: AsRef<[u8]>>(leaves: &[T]) -> Option<MerkleTree> {
+        if leaves.is_empty() {
+            return None;
+        }
+        let mut levels = vec![leaves.iter().map(|l| hash_leaf(l.as_ref())).collect::<Vec<_>>()];
+        while levels.last().unwrap().len() > 1 {
+            let next = levels
+                .last()
+                .unwrap()
+                .chunks(2)
+                .map(|pair| match pair {
+                    [l, r] => hash_node(l, r),
+                    [last] => *last,
+                    _ => unreachable!(),
+                })
+                .collect();
+            levels.push(next);
+        }
+        Some(MerkleTree { levels })
+    }
+
+    pub fn root(&self) -> Hash {
+        self.levels.last().unwrap()[0]
+    }
+
+    pub fn len(&self) -> usize {
+        self.levels[0].len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    pub fn proof(&self, index: usize) -> Option<Proof> {
+        if index >= self.len() {
+            return None;
+        }
+        let mut siblings = Vec::new();
+        let mut idx = index;
+        for level in &self.levels[..self.levels.len() - 1] {
+            let sibling = idx ^ 1;
+            if sibling < level.len() {
+                siblings.push(level[sibling]);
+            }
+            idx /= 2;
+        }
+        Some(Proof { index, leaf_count: self.len(), siblings })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proof {
+    pub index: usize,
+    pub leaf_count: usize,
+    pub siblings: Vec<Hash>,
+}
+
+impl Proof {
+    pub fn verify(&self, root: &Hash, leaf: &[u8]) -> bool {
+        if self.index >= self.leaf_count {
+            return false;
+        }
+        let mut hash = hash_leaf(leaf);
+        let mut siblings = self.siblings.iter();
+        let mut idx = self.index;
+        let mut width = self.leaf_count;
+        while width > 1 {
+            if idx % 2 == 1 {
+                let Some(s) = siblings.next() else { return false };
+                hash = hash_node(s, &hash);
+            } else if idx + 1 < width {
+                let Some(s) = siblings.next() else { return false };
+                hash = hash_node(&hash, s);
+            }
+            idx /= 2;
+            width = width.div_ceil(2);
+        }
+        siblings.next().is_none() && &hash == root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leaves(n: usize) -> Vec<Vec<u8>> {
+        (0..n).map(|i| format!("tx-{i}").into_bytes()).collect()
+    }
+
+    #[test]
+    fn empty_has_no_tree() {
+        assert!(MerkleTree::new::<Vec<u8>>(&[]).is_none());
+    }
+
+    #[test]
+    fn single_leaf_root_is_its_hash() {
+        let tree = MerkleTree::new(&[b"only"]).unwrap();
+        assert_eq!(tree.root(), hash_leaf(b"only"));
+        assert!(tree.proof(0).unwrap().siblings.is_empty());
+    }
+
+    #[test]
+    fn two_leaves() {
+        let tree = MerkleTree::new(&[b"a", b"b"]).unwrap();
+        assert_eq!(tree.root(), hash_node(&hash_leaf(b"a"), &hash_leaf(b"b")));
+    }
+
+    #[test]
+    fn every_proof_verifies() {
+        for n in 1..=33 {
+            let data = leaves(n);
+            let tree = MerkleTree::new(&data).unwrap();
+            let root = tree.root();
+            for (i, leaf) in data.iter().enumerate() {
+                let proof = tree.proof(i).unwrap();
+                assert!(proof.verify(&root, leaf), "n = {n}, i = {i}");
+            }
+            assert!(tree.proof(n).is_none());
+        }
+    }
+
+    #[test]
+    fn rejects_wrong_leaf_index_or_root() {
+        let data = leaves(7);
+        let tree = MerkleTree::new(&data).unwrap();
+        let root = tree.root();
+        let proof = tree.proof(2).unwrap();
+
+        assert!(!proof.verify(&root, b"tx-3"));
+        assert!(!Proof { index: 3, ..proof.clone() }.verify(&root, &data[2]));
+        assert!(!Proof { index: 7, ..proof.clone() }.verify(&root, &data[2]));
+        assert!(!proof.verify(&[0; 32], &data[2]));
+    }
+
+    #[test]
+    fn rejects_extra_or_missing_siblings() {
+        let data = leaves(5);
+        let tree = MerkleTree::new(&data).unwrap();
+        let root = tree.root();
+        let mut proof = tree.proof(4).unwrap();
+
+        proof.siblings.push([7; 32]);
+        assert!(!proof.verify(&root, &data[4]));
+        proof.siblings.clear();
+        assert!(!proof.verify(&root, &data[4]));
+    }
+
+    #[test]
+    fn odd_level_is_not_padded_by_duplication() {
+        let three = MerkleTree::new(&[b"a", b"b", b"c"]).unwrap();
+        let four = MerkleTree::new(&[b"a", b"b", b"c", b"c"]).unwrap();
+        assert_ne!(three.root(), four.root());
+    }
+
+    #[test]
+    fn leaf_cannot_pose_as_inner_node() {
+        let tree = MerkleTree::new(&[b"a", b"b"]).unwrap();
+        let mut forged = Vec::new();
+        forged.extend_from_slice(&hash_leaf(b"a"));
+        forged.extend_from_slice(&hash_leaf(b"b"));
+        assert_ne!(hash_leaf(&forged), tree.root());
+    }
+}
