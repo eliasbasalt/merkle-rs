@@ -1,14 +1,12 @@
 # merkle-rs
 
 [![ci](https://github.com/eliasbasalt/merkle-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/eliasbasalt/merkle-rs/actions/workflows/ci.yml)
+![rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange)
+![license MIT](https://img.shields.io/badge/license-MIT-blue)
 
-A binary SHA-256 Merkle tree with inclusion proofs.
+A binary SHA-256 Merkle tree with inclusion proofs, built so that a proof can't be bent into saying something the tree didn't commit to.
 
-Three choices that differ from the naive version:
-
-- Leaves are hashed with a `0x00` prefix and inner nodes with `0x01`. Without that, the concatenation of two leaf hashes can be presented as a leaf, which is the classic second-preimage trick.
-- An odd node at the end of a level is carried up as is. Bitcoin-style trees pair it with itself, which gives `[a, b, c]` and `[a, b, c, c]` the same root (CVE-2012-2459).
-- The root is `SHA-256(0x02 || leaf_count as u64 LE || top)`. The verifier rebuilds the tree's shape from the leaf count in the proof, so that count has to be committed to. Without it, a proof for leaf 2 of `[a, b, c]` can be rewritten to claim leaf 1 of a two-leaf tree and still verify.
+You commit to a list with one 32-byte root, publish the root, and hand each member a proof of a few hundred bytes. Anyone holding the root can check that an entry is in the list, at a given position, in a list of a given size, without seeing the rest of it. Allowlists, airdrop claims, batch commitments and append-only audit logs all work this way.
 
 ```rust
 use merkle::MerkleTree;
@@ -19,45 +17,101 @@ let proof = tree.proof(1).unwrap();
 assert!(proof.verify(&tree.root(), b"tx-1"));
 ```
 
-A proof carries the leaf index and the leaf count, because the verifier needs both to know which levels had no sibling. The root binds the count, so neither can be changed without breaking the proof.
+## Why this tree
 
-`proof.compute_root(leaf)` returns the root a proof implies, or `None` if the proof doesn't fit the tree shape. Use it when a leaf may belong to any of several recent roots: compute once and look the result up, instead of calling `verify` against each root.
+Most short Merkle implementations leave at least one of three gaps. This one closes all three, and each has a test that tries the attack.
 
-`proof.verify_leaf_hash(&root, &leaf_hash)` does the same check when you only hold the leaf's hash, as computed by `hash_leaf`.
+| Gap | What goes wrong | What this crate does |
+| --- | --- | --- |
+| Leaves and inner nodes hashed the same way | Two leaf hashes concatenated can be presented as a leaf, a second preimage. | Leaves are `SHA-256(0x00 ‖ data)`, inner nodes `SHA-256(0x01 ‖ left ‖ right)`. |
+| Odd node paired with itself | `[a, b, c]` and `[a, b, c, c]` get the same root (CVE-2012-2459). | The odd node is carried up unchanged. |
+| Leaf count not committed | A proof can claim a different tree size, and so a different position, and still verify. | The root is `SHA-256(0x02 ‖ leaf_count ‖ top)`, so changing the count breaks the proof. |
 
-If you store leaf hashes rather than leaf data, `MerkleTree::from_leaf_hashes(hashes)` builds the same tree without the data. The hashes must come from `hash_leaf`, which adds the `0x00` prefix; a plain SHA-256 of the data gives a different root.
-
-`tree.leaf_hashes()` returns the hashed leaves in order. Search it to find which index to prove when you know a leaf but not its position.
-
-`Proof::to_bytes` writes a proof as the index and leaf count (u64, little-endian) followed by the sibling hashes, so a proof for a tree of n leaves is at most 16 + 32 * ceil(log2 n) bytes. `Proof::from_bytes` reads it back and returns `None` for a length that can't be a proof. It only checks the shape. Whether the proof is valid is still up to `verify`.
+The test suite also takes every proof in trees of 1 to 12 leaves and changes it in every single way it can: each other index, each other leaf count, and each bit of each sibling. Every change is rejected.
 
 ## Install
 
-Nothing is on crates.io yet, so depend on the repo. The crate is called `merkle`:
+Nothing is on crates.io yet. Depend on the repository; the crate is called `merkle`:
 
 ```toml
 [dependencies]
 merkle = { git = "https://github.com/eliasbasalt/merkle-rs" }
 ```
 
+Requires Rust 1.88 or later. The only dependency is `sha2`.
+
+## Example: an allowlist
+
+[`examples/allowlist.rs`](examples/allowlist.rs) is a small command-line tool over a file with one entry per line, here `address,amount`. Because the whole line is the leaf, a proof commits to the address and the amount together.
+
+```text
+$ cargo run --example allowlist -- root examples/allowlist.txt
+entries 12
+root    310704b2b0443640cc0dd6ec21f164b6adc26aaf0f91774955b09126c8b195e7
+
+$ cargo run --example allowlist -- prove examples/allowlist.txt "0x755c6d5b3311c94b2275eed83fa447885da74b28,1000"
+03000000000000000c000000000000008d7e2fca…   (144 bytes as hex)
+
+$ cargo run --example allowlist -- verify <root> <proof> "0x755c6d5b3311c94b2275eed83fa447885da74b28,1000"
+valid
+
+$ cargo run --example allowlist -- verify <root> <proof> "0x755c6d5b3311c94b2275eed83fa447885da74b28,999999"
+invalid
+```
+
+`verify` exits with status 0 for a valid proof and 1 for an invalid one, so it drops into scripts. CI runs this round trip on every push.
+
 ## API
 
-- `MerkleTree::new(&leaves)` takes anything that is `AsRef<[u8]>` and hashes it. It returns `None` for an empty slice, since there is no sensible root for zero leaves.
-- `tree.root()` is the 32-byte root and `tree.len()` the number of leaves.
-- `tree.proof(i)` returns the proof for leaf `i`, or `None` if `i` is out of range.
-- `proof.verify(&root, leaf)` takes the raw leaf bytes, not its hash, and returns `true` only if every sibling is used exactly once and the result matches `root`. A wrong index, a wrong leaf count, extra siblings or missing siblings all fail.
-- `hash_leaf(data)` is exposed so callers can match leaf hashes computed elsewhere: `SHA-256(0x00 || data)`.
+| Item | What it does |
+| --- | --- |
+| `MerkleTree::new(&leaves)` | Builds a tree from anything `AsRef<[u8]>`. `None` for an empty slice. |
+| `MerkleTree::from_leaf_hashes(hashes)` | Builds the same tree from hashes made with `hash_leaf`, for callers that store hashes rather than data. |
+| `tree.root()` | The 32-byte root, which commits to every leaf and to the leaf count. |
+| `tree.len()` | Number of leaves. |
+| `tree.leaf_hashes()` | The hashed leaves in order. Search it to find which index to prove. |
+| `tree.proof(i)` | Proof for leaf `i`. `None` if `i` is out of range. |
+| `proof.verify(&root, leaf)` | `true` only if the proof is well formed and leads to `root`. Takes the raw leaf. |
+| `proof.verify_leaf_hash(&root, &hash)` | Same, given the leaf's hash instead of its data. |
+| `proof.compute_root(leaf)` | The root the proof implies, or `None` if it's malformed. Useful when any of several recent roots is acceptable. |
+| `proof.to_bytes()`, `Proof::from_bytes(b)` | The wire format below. `from_bytes` checks the shape only; validity is still `verify`'s job. |
+| `hash_leaf(data)` | `SHA-256(0x00 ‖ data)`, for matching leaf hashes computed elsewhere. |
 
-## Shape of a proof
+## Proof format
 
-For leaf `i` in a tree of `n` leaves, the verifier walks up from the leaf. At each level, an odd index takes its sibling on the left. An even index takes one on the right only if that sibling exists, which is why the verifier needs `n`. In a 5-leaf tree, leaf 4 has no sibling on the first two levels, so its proof holds a single hash.
+```text
+offset  size     field
+0       8        leaf index, u64 little-endian
+8       8        leaf count, u64 little-endian
+16      32 * k   sibling hashes, bottom level first
+```
 
-A proof has at most `ceil(log2 n)` siblings, so 20 hashes (640 bytes) cover a million leaves.
+`k` is at most `ceil(log2 n)`. A level contributes no sibling when the node is the odd one out, which is why the verifier needs the leaf count, and why the root has to commit to it. A proof for a tree of a million leaves is 656 bytes.
+
+## Performance
+
+Release build, one thread, on a 6-core Zen 2 desktop CPU, with 32-byte leaves. Reproduce with `cargo run --release --example bench`.
+
+| Leaves | Build tree | Make proof | Verify proof | Proof size |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.18 ms | 0.6 µs | 1.1 µs | 336 B |
+| 100,000 | 16 ms | 0.9 µs | 2.0 µs | 560 B |
+| 1,000,000 | 175 ms | 1.8 µs | 2.8 µs | 656 B |
+
+Building costs one SHA-256 per leaf and one per inner node. Verifying costs one per level, plus the leaf and the root.
+
+## Security notes
+
+- A proof shows that an exact byte string is leaf `i` of an `n`-leaf tree with this root. It hides nothing: the verifier sees the leaf, and the siblings are hashes of neighbouring subtrees.
+- Leaves need one canonical encoding. If `"0xAB,10"` and `"0xab,10"` mean the same thing to your application, normalise before hashing, or both can end up in the tree as different leaves.
+- A root is only as trustworthy as the channel it came from. Pin it on-chain, sign it, or publish it somewhere it can't be swapped.
 
 ## Limits
 
-- The whole tree stays in memory: about 64 bytes per leaf across all levels. There is no incremental append. Adding a leaf means building a new tree.
-- One leaf per proof. Proving many leaves at once repeats the shared upper siblings.
-- SHA-256 only, through the `sha2` crate. No other dependencies.
+- The whole tree is held in memory, about 64 bytes per leaf across all levels. There is no incremental append; adding a leaf means building a new tree.
+- One leaf per proof. Proving many leaves repeats the shared upper siblings; multiproofs aren't implemented.
+- SHA-256 only.
 
-MIT licensed.
+## Changelog and license
+
+See [CHANGELOG.md](CHANGELOG.md). MIT licensed.
