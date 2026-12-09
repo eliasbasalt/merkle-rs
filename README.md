@@ -1,5 +1,7 @@
 # merkle-rs
 
+[![ci](https://github.com/eliasbasalt/merkle-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/eliasbasalt/merkle-rs/actions/workflows/ci.yml)
+
 A binary SHA-256 Merkle tree with inclusion proofs.
 
 Two choices that differ from the naive version:
