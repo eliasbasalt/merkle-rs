@@ -31,4 +31,33 @@ If you store leaf hashes rather than leaf data, `MerkleTree::from_leaf_hashes(ha
 
 `Proof::to_bytes` writes a proof as the index and leaf count (u64, little-endian) followed by the sibling hashes, so a proof for a tree of n leaves is at most 16 + 32 * ceil(log2 n) bytes. `Proof::from_bytes` reads it back and returns `None` for a length that can't be a proof. It only checks the shape. Whether the proof is valid is still up to `verify`.
 
+## Install
+
+Nothing is on crates.io yet, so depend on the repo. The crate is called `merkle`:
+
+```toml
+[dependencies]
+merkle = { git = "https://github.com/eliasbasalt/merkle-rs" }
+```
+
+## API
+
+- `MerkleTree::new(&leaves)` takes anything that is `AsRef<[u8]>` and hashes it. It returns `None` for an empty slice, since there is no sensible root for zero leaves.
+- `tree.root()` is the 32-byte root and `tree.len()` the number of leaves.
+- `tree.proof(i)` returns the proof for leaf `i`, or `None` if `i` is out of range.
+- `proof.verify(&root, leaf)` takes the raw leaf bytes, not its hash, and returns `true` only if every sibling is used exactly once and the result matches `root`. A wrong index, a wrong leaf count, extra siblings or missing siblings all fail.
+- `hash_leaf(data)` is exposed so callers can match leaf hashes computed elsewhere: `SHA-256(0x00 || data)`.
+
+## Shape of a proof
+
+For leaf `i` in a tree of `n` leaves, the verifier walks up from the leaf. At each level, an odd index takes its sibling on the left. An even index takes one on the right only if that sibling exists, which is why the verifier needs `n`. In a 5-leaf tree, leaf 4 has no sibling on the first two levels, so its proof holds a single hash.
+
+A proof has at most `ceil(log2 n)` siblings, so 20 hashes (640 bytes) cover a million leaves.
+
+## Limits
+
+- The whole tree stays in memory: about 64 bytes per leaf across all levels. There is no incremental append. Adding a leaf means building a new tree.
+- One leaf per proof. Proving many leaves at once repeats the shared upper siblings.
+- SHA-256 only, through the `sha2` crate. No other dependencies.
+
 MIT licensed.
