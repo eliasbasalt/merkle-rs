@@ -1,9 +1,14 @@
 [package]
 name = "merkle"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT"
-description = "Binary SHA-256 Merkle tree with inclusion proofs"
+description = "Binary SHA-256 Merkle tree with inclusion proofs that bind the leaf count"
+repository = "https://github.com/eliasbasalt/merkle-rs"
+readme = "README.md"
+keywords = ["merkle", "merkle-tree", "sha256", "inclusion-proof", "cryptography"]
+categories = ["cryptography", "data-structures"]
 
 [dependencies]
 sha2 = "0.10"
