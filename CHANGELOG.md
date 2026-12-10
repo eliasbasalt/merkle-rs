@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The crate is `no_std` and needs only `alloc`; `sha2` is used without its default features. CI checks a `thumbv7em-none-eabi` build.
+
 ## 0.2.0
 
 ### Breaking

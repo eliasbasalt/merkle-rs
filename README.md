@@ -38,7 +38,7 @@ Nothing is on crates.io yet. Depend on the repository; the crate is called `merk
 merkle = { git = "https://github.com/eliasbasalt/merkle-rs" }
 ```
 
-Requires Rust 1.88 or later. The only dependency is `sha2`.
+Requires Rust 1.88 or later. The only dependency is `sha2`, with its default features off. The crate is `no_std` and needs only `alloc`, so it builds for embedded targets and zkVM guests; CI builds it for `thumbv7em-none-eabi`.
 
 ## Example: an allowlist
 

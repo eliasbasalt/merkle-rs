@@ -8,11 +8,21 @@
 //! The root also commits to the number of leaves. A proof carries its leaf count, and the
 //! verifier walks the tree shape that count implies, so the count has to be bound to the root.
 //! Otherwise a proof for leaf 2 of 3 can be rewritten as a proof for leaf 1 of 2 and still verify.
+//!
+//! `no_std`: the crate needs only `core` and `alloc`, so it builds for embedded targets and zkVM
+//! guests.
+
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
 
 // Runs the README's code blocks as doctests, so the example there can't drift from the API.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+use alloc::vec;
+use alloc::vec::Vec;
 
 use sha2::{Digest, Sha256};
 

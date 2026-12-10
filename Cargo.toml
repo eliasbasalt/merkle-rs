@@ -8,7 +8,7 @@ description = "Binary SHA-256 Merkle tree with inclusion proofs that bind the le
 repository = "https://github.com/eliasbasalt/merkle-rs"
 readme = "README.md"
 keywords = ["merkle", "merkle-tree", "sha256", "inclusion-proof", "cryptography"]
-categories = ["cryptography", "data-structures"]
+categories = ["cryptography", "data-structures", "no-std"]
 
 [dependencies]
-sha2 = "0.10"
+sha2 = { version = "0.10", default-features = false }
