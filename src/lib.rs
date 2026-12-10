@@ -337,6 +337,34 @@ mod tests {
     }
 
     #[test]
+    fn random_bytes_never_verify_or_panic() {
+        let data = leaves(9);
+        let tree = MerkleTree::new(&data).unwrap();
+        let root = tree.root();
+        let real = tree.proof(4).unwrap().to_bytes();
+        let mut s = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        for round in 0..20_000 {
+            let len = 16 + 32 * (next() % 6) as usize + if round % 7 == 0 { 1 } else { 0 };
+            let mut bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            if round % 3 == 0 {
+                // Keep a plausible header half the time so verify gets past the shape checks.
+                bytes[..16].copy_from_slice(&real[..16]);
+                bytes[8] = (next() % 20) as u8;
+            }
+            if let Some(proof) = Proof::from_bytes(&bytes) {
+                assert!(!proof.verify(&root, &data[4]), "round {round}");
+                let _ = proof.compute_root(&data[4]);
+            }
+        }
+    }
+
+    #[test]
     fn rejects_extra_or_missing_siblings() {
         let data = leaves(5);
         let tree = MerkleTree::new(&data).unwrap();
