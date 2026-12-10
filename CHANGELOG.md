@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `test-vectors.json`, roots and proofs for small trees, for checking other implementations. A unit test keeps it in sync, and an independent Python implementation in `scripts/check_vectors.py` verifies it in CI.
+
 ## 0.2.0
 
 ### Breaking

@@ -15,6 +15,7 @@ jobs:
       - run: cargo build --locked
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: python3 scripts/check_vectors.py test-vectors.json
       - name: allowlist example round trip
         run: |
           entry=$(sed -n 4p examples/allowlist.txt)

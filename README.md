@@ -88,6 +88,12 @@ offset  size     field
 
 `k` is at most `ceil(log2 n)`. A level contributes no sibling when the node is the odd one out, which is why the verifier needs the leaf count, and why the root has to commit to it. A proof for a tree of a million leaves is 656 bytes.
 
+## Test vectors
+
+[`test-vectors.json`](test-vectors.json) lists the root and every proof (in the wire format above) for trees of 1, 2, 3, 5 and 8 leaves named `tx-0`, `tx-1` and so on. Use it to check another implementation against this one, for example an on-chain verifier.
+
+A unit test regenerates the file and fails if it drifts. [`scripts/check_vectors.py`](scripts/check_vectors.py) is a separate, 26-line Python implementation of the same scheme. CI runs it against the file, so the vectors are checked by code that shares nothing with the Rust crate.
+
 ## Performance
 
 Release build, one thread, on a 6-core Zen 2 desktop CPU, with 32-byte leaves. Reproduce with `cargo run --release --example bench`.

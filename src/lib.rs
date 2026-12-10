@@ -336,6 +336,35 @@ mod tests {
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
     }
 
+    fn vectors_json() -> String {
+        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        let mut out = String::from("[\n");
+        let sizes = [1usize, 2, 3, 5, 8];
+        for (k, &n) in sizes.iter().enumerate() {
+            let data = leaves(n);
+            let tree = MerkleTree::new(&data).unwrap();
+            out += &format!("  {{\n    \"leaves\": [{}],\n", data.iter().map(|l| format!("\"{}\"", String::from_utf8_lossy(l))).collect::<Vec<_>>().join(", "));
+            out += &format!("    \"root\": \"{}\",\n    \"proofs\": [\n", hex(&tree.root()));
+            for i in 0..n {
+                let comma = if i + 1 < n { "," } else { "" };
+                out += &format!("      \"{}\"{comma}\n", hex(&tree.proof(i).unwrap().to_bytes()));
+            }
+            out += &format!("    ]\n  }}{}\n", if k + 1 < sizes.len() { "," } else { "" });
+        }
+        out + "]\n"
+    }
+
+    #[test]
+    fn test_vectors_file_matches_the_implementation() {
+        let expected = vectors_json();
+        let file = include_str!("../test-vectors.json").replace("\r\n", "\n");
+        if std::env::var_os("WRITE_VECTORS").is_some() {
+            std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/test-vectors.json"), &expected).unwrap();
+            return;
+        }
+        assert_eq!(file, expected, "regenerate with WRITE_VECTORS=1 cargo test");
+    }
+
     #[test]
     fn rejects_extra_or_missing_siblings() {
         let data = leaves(5);
