@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- CI builds and tests on Rust 1.88, the declared `rust-version`, so the minimum stays true.
+
 ## 0.2.0
 
 ### Breaking

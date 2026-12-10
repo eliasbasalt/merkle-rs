@@ -22,3 +22,10 @@ jobs:
           proof=$(cargo run -q --example allowlist -- prove examples/allowlist.txt "$entry")
           cargo run -q --example allowlist -- verify "$root" "$proof" "$entry"
           ! cargo run -q --example allowlist -- verify "$root" "$proof" "${entry%,*},1"
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - run: cargo test --locked
