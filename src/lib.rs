@@ -98,6 +98,31 @@ impl MerkleTree {
         false
     }
 
+    /// Appends a leaf and rehashes only the right edge of the tree: one hash per level, instead of
+    /// rebuilding from scratch. The root changes, since it commits to the leaf count.
+    pub fn push(&mut self, leaf: &[u8]) {
+        self.levels[0].push(hash_leaf(leaf));
+        let mut level = 1;
+        while self.levels[level - 1].len() > 1 {
+            let below = &self.levels[level - 1];
+            let parent = (below.len() - 1) / 2;
+            let hash = match below.get(2 * parent + 1) {
+                Some(right) => hash_node(&below[2 * parent], right),
+                None => below[2 * parent],
+            };
+            if level == self.levels.len() {
+                self.levels.push(Vec::new());
+            }
+            let above = &mut self.levels[level];
+            if parent < above.len() {
+                above[parent] = hash;
+            } else {
+                above.push(hash);
+            }
+            level += 1;
+        }
+    }
+
     pub fn proof(&self, index: usize) -> Option<Proof> {
         if index >= self.len() {
             return None;
@@ -334,6 +359,21 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn push_matches_a_rebuilt_tree() {
+        let data = leaves(40);
+        let mut tree = MerkleTree::new(&data[..1]).unwrap();
+        for n in 2..=data.len() {
+            tree.push(&data[n - 1]);
+            let rebuilt = MerkleTree::new(&data[..n]).unwrap();
+            assert_eq!(tree.root(), rebuilt.root(), "n = {n}");
+            assert_eq!(tree.levels, rebuilt.levels, "n = {n}");
+            for (i, leaf) in data[..n].iter().enumerate() {
+                assert!(tree.proof(i).unwrap().verify(&tree.root(), leaf));
+            }
+        }
     }
 
     #[test]

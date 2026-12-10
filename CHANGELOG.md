@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MerkleTree::push`, which appends a leaf in O(log n) instead of rebuilding the tree.
+
 ## 0.2.0
 
 ### Breaking
