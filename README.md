@@ -106,6 +106,8 @@ Building costs one SHA-256 per leaf and one per inner node. Verifying costs one 
 - Leaves need one canonical encoding. If `"0xAB,10"` and `"0xab,10"` mean the same thing to your application, normalise before hashing, or both can end up in the tree as different leaves.
 - A root is only as trustworthy as the channel it came from. Pin it on-chain, sign it, or publish it somewhere it can't be swapped.
 
+See [SECURITY.md](SECURITY.md) for the full list of guarantees and how to report a problem privately.
+
 ## Limits
 
 - The whole tree is held in memory, about 64 bytes per leaf across all levels. There is no incremental append; adding a leaf means building a new tree.
