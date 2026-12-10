@@ -135,16 +135,22 @@ impl Proof {
         out
     }
 
-    /// Inverse of [`Proof::to_bytes`]. `None` if the length is not 16 plus a multiple of 32,
-    /// or a count doesn't fit in `usize`.
+    /// Inverse of [`Proof::to_bytes`]. `None` if the length is not 16 plus a multiple of 32, a
+    /// count doesn't fit in `usize`, the index isn't below the leaf count, or there are more
+    /// siblings than a tree of that size has levels. The last check runs before the siblings are
+    /// copied, so a huge input can't force a huge allocation.
     pub fn from_bytes(bytes: &[u8]) -> Option<Proof> {
         let (header, rest) = bytes.split_at_checked(16)?;
         let (siblings, tail) = rest.as_chunks::<32>();
         if !tail.is_empty() {
             return None;
         }
-        let index = u64::from_le_bytes(header[..8].try_into().unwrap()).try_into().ok()?;
-        let leaf_count = u64::from_le_bytes(header[8..].try_into().unwrap()).try_into().ok()?;
+        let index: usize = u64::from_le_bytes(header[..8].try_into().unwrap()).try_into().ok()?;
+        let leaf_count: usize = u64::from_le_bytes(header[8..].try_into().unwrap()).try_into().ok()?;
+        let max_siblings = (usize::BITS - leaf_count.saturating_sub(1).leading_zeros()) as usize;
+        if index >= leaf_count || siblings.len() > max_siblings {
+            return None;
+        }
         Some(Proof { index, leaf_count, siblings: siblings.to_vec() })
     }
 
@@ -334,6 +340,23 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn proof_bytes_reject_impossible_shapes() {
+        let tree = MerkleTree::new(&leaves(5)).unwrap();
+        let proof = tree.proof(1).unwrap();
+        let mut too_many = proof.clone();
+        too_many.siblings.push([0; 32]);
+        assert_eq!(too_many.siblings.len(), 4);
+        assert!(Proof::from_bytes(&too_many.to_bytes()).is_none());
+        assert!(Proof::from_bytes(&Proof { index: 5, ..proof.clone() }.to_bytes()).is_none());
+        assert!(Proof::from_bytes(&Proof { leaf_count: 0, index: 0, siblings: vec![] }.to_bytes()).is_none());
+        let single = MerkleTree::new(&[b"only"]).unwrap().proof(0).unwrap();
+        assert_eq!(Proof::from_bytes(&single.to_bytes()), Some(single));
+        let mut huge = vec![0u8; 16 + 32 * 1000];
+        huge[8] = 2;
+        assert!(Proof::from_bytes(&huge).is_none());
     }
 
     #[test]

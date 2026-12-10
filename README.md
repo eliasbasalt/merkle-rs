@@ -74,7 +74,7 @@ invalid
 | `proof.verify(&root, leaf)` | `true` only if the proof is well formed and leads to `root`. Takes the raw leaf. |
 | `proof.verify_leaf_hash(&root, &hash)` | Same, given the leaf's hash instead of its data. |
 | `proof.compute_root(leaf)` | The root the proof implies, or `None` if it's malformed. Useful when any of several recent roots is acceptable. |
-| `proof.to_bytes()`, `Proof::from_bytes(b)` | The wire format below. `from_bytes` checks the shape only; validity is still `verify`'s job. |
+| `proof.to_bytes()`, `Proof::from_bytes(b)` | The wire format below. `from_bytes` checks the shape only: an index below the leaf count, and no more siblings than a tree of that size has levels, which bounds what an untrusted input can make it allocate. Validity is still `verify`'s job. |
 | `hash_leaf(data)` | `SHA-256(0x00 ‖ data)`, for matching leaf hashes computed elsewhere. |
 
 ## Proof format

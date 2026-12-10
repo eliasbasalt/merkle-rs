@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `Proof::from_bytes` rejects an index at or past the leaf count, a leaf count of zero, and more siblings than the tree has levels. It used to copy any number of siblings, so a large untrusted input meant a large allocation.
+
 ## 0.2.0
 
 ### Breaking
