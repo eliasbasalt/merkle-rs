@@ -5,6 +5,7 @@
 ### Added
 
 - `MerkleTree::multiproof` and `MultiProof::verify`: one proof for several leaves, sending each shared hash once. 1,000 consecutive leaves of a million-leaf tree need 17 hashes instead of 20,000.
+- `MultiProof::to_bytes` and `MultiProof::from_bytes`, a wire format for multiproofs that rejects malformed input before allocating.
 
 ## 0.2.0
 

@@ -216,6 +216,46 @@ impl MerkleTree {
 }
 
 impl MultiProof {
+    /// Encodes the proof as `leaf_count || k || index_1 .. index_k || siblings`, every count and
+    /// index a u64 little-endian, every sibling its 32 raw bytes.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(16 + 8 * self.indices.len() + 32 * self.siblings.len());
+        out.extend_from_slice(&(self.leaf_count as u64).to_le_bytes());
+        out.extend_from_slice(&(self.indices.len() as u64).to_le_bytes());
+        for &i in &self.indices {
+            out.extend_from_slice(&(i as u64).to_le_bytes());
+        }
+        for s in &self.siblings {
+            out.extend_from_slice(s);
+        }
+        out
+    }
+
+    /// Inverse of [`MultiProof::to_bytes`]. `None` if the bytes don't have that layout, the
+    /// indices aren't strictly increasing and below the leaf count, or there are more siblings
+    /// than k separate proofs would need. Everything is checked before anything is copied.
+    pub fn from_bytes(bytes: &[u8]) -> Option<MultiProof> {
+        let (header, rest) = bytes.split_at_checked(16)?;
+        let leaf_count: usize = u64::from_le_bytes(header[..8].try_into().unwrap()).try_into().ok()?;
+        let k: usize = u64::from_le_bytes(header[8..].try_into().unwrap()).try_into().ok()?;
+        let (index_bytes, sibling_bytes) = rest.split_at_checked(k.checked_mul(8)?)?;
+        let (siblings, tail) = sibling_bytes.as_chunks::<32>();
+        let levels = (usize::BITS - leaf_count.saturating_sub(1).leading_zeros()) as usize;
+        if !tail.is_empty() || siblings.len() > k.saturating_mul(levels) {
+            return None;
+        }
+        let indices = index_bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| usize::try_from(u64::from_le_bytes(*b)).ok())
+            .collect::<Option<Vec<_>>>()?;
+        if !valid_indices(&indices, leaf_count) {
+            return None;
+        }
+        Some(MultiProof { indices, leaf_count, siblings: siblings.to_vec() })
+    }
+
     /// `true` only if `leaves`, given in the same order as `indices`, are exactly those leaves of
     /// the tree with this root, and every sibling is used exactly once.
     pub fn verify<T: AsRef<[u8]>>(&self, root: &Hash, leaves: &[T]) -> bool {
@@ -472,6 +512,31 @@ mod tests {
         assert!(tree.multiproof(&[4, 1]).is_none());
         assert!(tree.multiproof(&[1, 1]).is_none());
         assert!(tree.multiproof(&[11]).is_none());
+    }
+
+    #[test]
+    fn multiproof_bytes_round_trip_and_reject_bad_shapes() {
+        let data = leaves(11);
+        let tree = MerkleTree::new(&data).unwrap();
+        let proof = tree.multiproof(&[0, 3, 4, 10]).unwrap();
+        let bytes = proof.to_bytes();
+        assert_eq!(bytes.len(), 16 + 8 * 4 + 32 * proof.siblings.len());
+        let decoded = MultiProof::from_bytes(&bytes).unwrap();
+        assert_eq!(decoded, proof);
+        let picked = [&data[0], &data[3], &data[4], &data[10]];
+        assert!(decoded.verify(&tree.root(), &picked));
+
+        assert!(MultiProof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
+        assert!(MultiProof::from_bytes(&bytes[..15]).is_none());
+        let unsorted = MultiProof { indices: vec![3, 0, 4, 10], ..proof.clone() };
+        assert!(MultiProof::from_bytes(&unsorted.to_bytes()).is_none());
+        let out_of_range = MultiProof { indices: vec![0, 3, 4, 11], ..proof.clone() };
+        assert!(MultiProof::from_bytes(&out_of_range.to_bytes()).is_none());
+        let mut huge_k = bytes.clone();
+        huge_k[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(MultiProof::from_bytes(&huge_k).is_none());
+        let too_many = MultiProof { siblings: vec![[0; 32]; 4 * 4 + 1], ..proof.clone() };
+        assert!(MultiProof::from_bytes(&too_many.to_bytes()).is_none());
     }
 
     #[test]

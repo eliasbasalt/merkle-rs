@@ -72,6 +72,7 @@ invalid
 | `tree.leaf_hashes()` | The hashed leaves in order. Search it to find which index to prove. |
 | `tree.proof(i)` | Proof for leaf `i`. `None` if `i` is out of range. |
 | `tree.multiproof(&indices)`, `MultiProof::verify(&root, &leaves)` | One proof for several leaves. Indices must be strictly increasing; leaves are given in the same order. |
+| `multiproof.to_bytes()`, `MultiProof::from_bytes(b)` | Wire format: leaf count, k, the k indices (all u64 little-endian), then the siblings. Decoding checks the indices and bounds the sibling count before copying anything. |
 | `proof.verify(&root, leaf)` | `true` only if the proof is well formed and leads to `root`. Takes the raw leaf. |
 | `proof.verify_leaf_hash(&root, &hash)` | Same, given the leaf's hash instead of its data. |
 | `proof.compute_root(leaf)` | The root the proof implies, or `None` if it's malformed. Useful when any of several recent roots is acceptable. |
