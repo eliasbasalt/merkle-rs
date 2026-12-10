@@ -59,7 +59,7 @@ $ cargo run --example allowlist -- verify <root> <proof> "0x755c6d5b3311c94b2275
 invalid
 ```
 
-`verify` exits with status 0 for a valid proof and 1 for an invalid one, so it drops into scripts. CI runs this round trip on every push.
+`proofs` writes every member's proof in one pass, as `entry<TAB>proof` lines, ready to publish or load into a claim page. `verify` exits with status 0 for a valid proof and 1 for an invalid one, so it drops into scripts. CI runs this round trip on every push.
 
 ## API
 

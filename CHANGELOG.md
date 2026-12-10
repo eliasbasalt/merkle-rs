@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- An `allowlist proofs` command that writes every member's proof in one pass.
+
 ## 0.2.0
 
 ### Breaking

@@ -4,6 +4,7 @@
 //! ```text
 //! cargo run --example allowlist -- root   examples/allowlist.txt
 //! cargo run --example allowlist -- prove  examples/allowlist.txt "<entry>"
+//! cargo run --example allowlist -- proofs examples/allowlist.txt > proofs.tsv
 //! cargo run --example allowlist -- verify <root-hex> <proof-hex> "<entry>"
 //! ```
 //!
@@ -20,8 +21,9 @@ fn main() -> ExitCode {
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["root", path] => root(path),
         ["prove", path, entry] => prove(path, entry),
+        ["proofs", path] => proofs(path),
         ["verify", root, proof, entry] => verify(root, proof, entry),
-        _ => Err("usage: allowlist root <file> | prove <file> <entry> | verify <root> <proof> <entry>".into()),
+        _ => Err("usage: allowlist root <file> | prove <file> <entry> | proofs <file> | verify <root> <proof> <entry>".into()),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -52,6 +54,18 @@ fn prove(path: &str, entry: &str) -> Result<bool, String> {
     let index = entries.iter().position(|e| e == entry).ok_or("entry is not in the list")?;
     let proof = tree.proof(index).expect("index comes from the list");
     println!("{}", to_hex(&proof.to_bytes()));
+    Ok(true)
+}
+
+/// Every member's proof in one pass, one `entry<TAB>proof-hex` line each, ready to publish
+/// or load into a claim site. Building the tree once and proving each leaf is O(n log n), where
+/// calling `prove` per member re-reads the file and rebuilds the tree every time.
+fn proofs(path: &str) -> Result<bool, String> {
+    let (entries, tree) = load(path)?;
+    for (i, entry) in entries.iter().enumerate() {
+        let proof = tree.proof(i).expect("index comes from the list");
+        println!("{entry}	{}", to_hex(&proof.to_bytes()));
+    }
     Ok(true)
 }
 

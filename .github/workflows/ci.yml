@@ -22,3 +22,6 @@ jobs:
           proof=$(cargo run -q --example allowlist -- prove examples/allowlist.txt "$entry")
           cargo run -q --example allowlist -- verify "$root" "$proof" "$entry"
           ! cargo run -q --example allowlist -- verify "$root" "$proof" "${entry%,*},1"
+          cargo run -q --example allowlist -- proofs examples/allowlist.txt > proofs.tsv
+          test "$(wc -l < proofs.tsv)" -eq "$(grep -c . examples/allowlist.txt)"
+          while IFS=$'	' read -r e p; do cargo run -q --example allowlist -- verify "$root" "$p" "$e" > /dev/null; done < proofs.tsv
