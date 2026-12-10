@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MerkleTree::from_leaves`, which builds a tree from any iterator and keeps only the leaf hashes in memory.
+
 ## 0.2.0
 
 ### Breaking

@@ -66,6 +66,7 @@ invalid
 | Item | What it does |
 | --- | --- |
 | `MerkleTree::new(&leaves)` | Builds a tree from anything `AsRef<[u8]>`. `None` for an empty slice. |
+| `MerkleTree::from_leaves(iter)` | The same from any iterator, hashing each leaf as it arrives, so the leaf data never has to be in memory at once. |
 | `MerkleTree::from_leaf_hashes(hashes)` | Builds the same tree from hashes made with `hash_leaf`, for callers that store hashes rather than data. |
 | `tree.root()` | The 32-byte root, which commits to every leaf and to the leaf count. |
 | `tree.len()` | Number of leaves. |

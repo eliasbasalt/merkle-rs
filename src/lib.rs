@@ -53,7 +53,18 @@ pub struct MerkleTree {
 impl MerkleTree {
     /// Returns `None` for an empty set of leaves, which has no meaningful root.
     pub fn new<T: AsRef<[u8]>>(leaves: &[T]) -> Option<MerkleTree> {
-        MerkleTree::from_leaf_hashes(leaves.iter().map(|l| hash_leaf(l.as_ref())).collect())
+        MerkleTree::from_leaves(leaves)
+    }
+
+    /// Like [`MerkleTree::new`], from any iterator of leaves. Each leaf is hashed as it arrives
+    /// and dropped, so building from lines of a file or rows of a query never holds all the
+    /// leaf data at once, only the 32-byte hashes.
+    pub fn from_leaves<I>(leaves: I) -> Option<MerkleTree>
+    where
+        I: IntoIterator,
+        I::Item: AsRef<[u8]>,
+    {
+        MerkleTree::from_leaf_hashes(leaves.into_iter().map(|l| hash_leaf(l.as_ref())).collect())
     }
 
     /// Builds the tree from leaf hashes that were already computed with [`hash_leaf`], for
@@ -334,6 +345,18 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn from_leaves_matches_new_for_any_iterator() {
+        for n in 1..=12 {
+            let data = leaves(n);
+            let expected = MerkleTree::new(&data).unwrap().root();
+            let streamed = MerkleTree::from_leaves((0..n).map(|i| format!("tx-{i}"))).unwrap();
+            assert_eq!(streamed.root(), expected, "n = {n}");
+            assert_eq!(MerkleTree::from_leaves(data.iter()).unwrap().root(), expected);
+        }
+        assert!(MerkleTree::from_leaves(core::iter::empty::<&[u8]>()).is_none());
     }
 
     #[test]
