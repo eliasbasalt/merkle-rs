@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Dependabot checks `sha2` and the CI actions weekly and opens a PR when there is an update.
+
 ## 0.2.0
 
 ### Breaking
