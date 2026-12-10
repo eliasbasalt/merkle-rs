@@ -69,6 +69,10 @@ fn to_hex(bytes: &[u8]) -> String {
 
 fn from_hex(s: &str) -> Result<Vec<u8>, String> {
     let s = s.strip_prefix("0x").unwrap_or(s);
+    // Slicing below is by byte, so a multi-byte character would panic mid-character.
+    if !s.is_ascii() {
+        return Err("hex must be ASCII".into());
+    }
     if !s.len().is_multiple_of(2) {
         return Err("hex has an odd number of digits".into());
     }

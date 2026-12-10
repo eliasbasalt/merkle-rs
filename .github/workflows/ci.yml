@@ -22,3 +22,5 @@ jobs:
           proof=$(cargo run -q --example allowlist -- prove examples/allowlist.txt "$entry")
           cargo run -q --example allowlist -- verify "$root" "$proof" "$entry"
           ! cargo run -q --example allowlist -- verify "$root" "$proof" "${entry%,*},1"
+          set +e; cargo run -q --example allowlist -- verify "aéb" "$proof" "$entry"; status=$?; set -e
+          test "$status" -eq 2

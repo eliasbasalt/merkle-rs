@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The allowlist example panicked on a root or proof argument containing a non-ASCII character. It now reports an error and exits with status 2.
+
 ## 0.2.0
 
 ### Breaking
