@@ -59,7 +59,7 @@ $ cargo run --example allowlist -- verify <root> <proof> "0x755c6d5b3311c94b2275
 invalid
 ```
 
-`verify` exits with status 0 for a valid proof and 1 for an invalid one, so it drops into scripts. The tool refuses a file with a repeated entry: each copy would be its own leaf with its own valid proof, which in an airdrop means a second claim. CI runs this round trip, and the duplicate check, on every push.
+`verify` exits with status 0 for a valid proof and 1 for an invalid one, so it drops into scripts. The tool lowercases entries and strips spaces before hashing, so `0xAB, 10` and `0xab,10` are the same leaf, and it refuses a file with a repeated entry: each copy would be its own leaf with its own valid proof, which in an airdrop means a second claim. CI runs this round trip, and the duplicate check, on every push.
 
 ## API
 

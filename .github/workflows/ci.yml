@@ -24,3 +24,6 @@ jobs:
           ! cargo run -q --example allowlist -- verify "$root" "$proof" "${entry%,*},1"
           { cat examples/allowlist.txt; echo "$entry"; } > dup.txt
           ! cargo run -q --example allowlist -- root dup.txt
+          { cat examples/allowlist.txt; echo "$entry" | tr a-f A-F | sed 's/,/ , /'; } > dup.txt
+          ! cargo run -q --example allowlist -- root dup.txt
+          cargo run -q --example allowlist -- verify "$root" "$proof" "$(echo "$entry" | tr a-f A-F)"

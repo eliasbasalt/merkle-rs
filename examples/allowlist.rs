@@ -8,7 +8,8 @@
 //! ```
 //!
 //! Each non-empty line of the file is one leaf, so an entry like `address,amount` commits to
-//! both fields at once. Repeated lines are rejected, since each copy would get its own proof.
+//! both fields at once. Entries are lowercased and stripped of spaces before hashing, and
+//! repeated entries are rejected, since each copy would get its own proof.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -36,7 +37,7 @@ fn main() -> ExitCode {
 
 fn load(path: &str) -> Result<(Vec<String>, MerkleTree), String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let entries: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    let entries: Vec<String> = text.lines().map(normalize).filter(|l| !l.is_empty()).collect();
     // A repeated entry would get two leaves and two valid proofs, so a member could claim twice.
     let mut seen = HashMap::new();
     for (i, entry) in entries.iter().enumerate() {
@@ -48,6 +49,13 @@ fn load(path: &str) -> Result<(Vec<String>, MerkleTree), String> {
     Ok((entries, tree))
 }
 
+/// One spelling per entry: hex is case-insensitive and spaces carry no meaning, so
+/// `0xAB, 10` and `0xab,10` must hash to the same leaf. Without this, the duplicate check could be
+/// dodged by changing the case of an address.
+fn normalize(entry: &str) -> String {
+    entry.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect()
+}
+
 fn root(path: &str) -> Result<bool, String> {
     let (_, tree) = load(path)?;
     println!("entries {}", tree.len());
@@ -57,7 +65,8 @@ fn root(path: &str) -> Result<bool, String> {
 
 fn prove(path: &str, entry: &str) -> Result<bool, String> {
     let (entries, tree) = load(path)?;
-    let index = entries.iter().position(|e| e == entry).ok_or("entry is not in the list")?;
+    let entry = normalize(entry);
+    let index = entries.iter().position(|e| *e == entry).ok_or("entry is not in the list")?;
     let proof = tree.proof(index).expect("index comes from the list");
     println!("{}", to_hex(&proof.to_bytes()));
     Ok(true)
@@ -66,7 +75,7 @@ fn prove(path: &str, entry: &str) -> Result<bool, String> {
 fn verify(root: &str, proof: &str, entry: &str) -> Result<bool, String> {
     let root: Hash = from_hex(root)?.try_into().map_err(|_| "root must be 32 bytes")?;
     let proof = Proof::from_bytes(&from_hex(proof)?).ok_or("proof has the wrong length")?;
-    let ok = proof.verify(&root, entry.as_bytes());
+    let ok = proof.verify(&root, normalize(entry).as_bytes());
     println!("{}", if ok { "valid" } else { "invalid" });
     Ok(ok)
 }

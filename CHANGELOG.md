@@ -5,6 +5,7 @@
 ### Fixed
 
 - The allowlist example rejects a file with a repeated entry. Each copy got its own leaf and its own valid proof, which would let a member claim twice.
+- The allowlist example normalises entries (lowercase, no spaces) before hashing, so the duplicate check can't be dodged by changing the case of an address.
 
 ## 0.2.0
 
