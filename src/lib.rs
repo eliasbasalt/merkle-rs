@@ -14,6 +14,8 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
+use std::fmt;
+
 use sha2::{Digest, Sha256};
 
 pub type Hash = [u8; 32];
@@ -44,7 +46,7 @@ fn hash_node(left: &Hash, right: &Hash) -> Hash {
         .into()
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct MerkleTree {
     // levels[0] holds the leaf hashes, the last level holds only the root.
     levels: Vec<Vec<Hash>>,
@@ -112,6 +114,15 @@ impl MerkleTree {
             idx /= 2;
         }
         Some(Proof { index, leaf_count: self.len(), siblings })
+    }
+}
+
+// A derived Debug would print every hash on every level, so `dbg!` on a
+// million-leaf tree wrote about 300 MB. The leaf count and root identify a tree.
+impl fmt::Debug for MerkleTree {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let root: String = self.root().iter().map(|b| format!("{b:02x}")).collect();
+        f.debug_struct("MerkleTree").field("leaves", &self.len()).field("root", &root).finish()
     }
 }
 
@@ -334,6 +345,16 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn debug_output_stays_small() {
+        let tree = MerkleTree::new(&leaves(10_000)).unwrap();
+        let text = format!("{tree:?}");
+        assert!(text.len() < 150, "{} bytes", text.len());
+        assert!(text.starts_with("MerkleTree { leaves: 10000, root: \""));
+        let root_hex: String = tree.root().iter().map(|b| format!("{b:02x}")).collect();
+        assert!(text.contains(&root_hex));
     }
 
     #[test]

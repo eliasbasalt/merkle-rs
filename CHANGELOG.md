@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `Debug` for `MerkleTree` prints the leaf count and root instead of every level. `dbg!` on a million-leaf tree used to print about 300 MB.
+
 ## 0.2.0
 
 ### Breaking
