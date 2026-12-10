@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MerkleTree::multiproof` and `MultiProof::verify`: one proof for several leaves, sending each shared hash once. 1,000 consecutive leaves of a million-leaf tree need 17 hashes instead of 20,000.
+
 ## 0.2.0
 
 ### Breaking

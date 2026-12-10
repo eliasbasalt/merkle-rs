@@ -185,6 +185,90 @@ impl Proof {
     }
 }
 
+/// A proof for several leaves at once. Siblings shared between the leaves' paths are sent once,
+/// and nodes the verifier can compute from two proven leaves aren't sent at all, so proving k
+/// leaves costs fewer hashes than k separate proofs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MultiProof {
+    /// Leaf indices, strictly increasing.
+    pub indices: Vec<usize>,
+    pub leaf_count: usize,
+    /// The hashes the verifier can't compute, in the order the walk asks for them.
+    pub siblings: Vec<Hash>,
+}
+
+impl MerkleTree {
+    /// A proof for every leaf in `indices`. `None` if the list is empty, not strictly increasing,
+    /// or has an index out of range.
+    pub fn multiproof(&self, indices: &[usize]) -> Option<MultiProof> {
+        if !valid_indices(indices, self.len()) {
+            return None;
+        }
+        let nodes = indices.iter().map(|&i| (i, self.levels[0][i])).collect();
+        let mut siblings = Vec::new();
+        walk(self.len(), nodes, |level, i| {
+            let hash = self.levels[level][i];
+            siblings.push(hash);
+            Some(hash)
+        })?;
+        Some(MultiProof { indices: indices.to_vec(), leaf_count: self.len(), siblings })
+    }
+}
+
+impl MultiProof {
+    /// `true` only if `leaves`, given in the same order as `indices`, are exactly those leaves of
+    /// the tree with this root, and every sibling is used exactly once.
+    pub fn verify<T: AsRef<[u8]>>(&self, root: &Hash, leaves: &[T]) -> bool {
+        if leaves.len() != self.indices.len() || !valid_indices(&self.indices, self.leaf_count) {
+            return false;
+        }
+        let nodes = self.indices.iter().zip(leaves).map(|(&i, l)| (i, hash_leaf(l.as_ref()))).collect();
+        let mut siblings = self.siblings.iter();
+        let top = walk(self.leaf_count, nodes, |_, _| siblings.next().copied());
+        siblings.next().is_none() && top.is_some_and(|t| &hash_root(&t, self.leaf_count) == root)
+    }
+}
+
+fn valid_indices(indices: &[usize], leaf_count: usize) -> bool {
+    !indices.is_empty()
+        && indices.windows(2).all(|w| w[0] < w[1])
+        && indices.last().is_some_and(|&i| i < leaf_count)
+}
+
+/// Climbs from a sorted set of known nodes to the top of the tree, combining known pairs and
+/// asking `sibling(level, index)` for each node it can't compute. Prover and verifier share it,
+/// so siblings are consumed in the order they were produced.
+fn walk(
+    leaf_count: usize,
+    mut nodes: Vec<(usize, Hash)>,
+    mut sibling: impl FnMut(usize, usize) -> Option<Hash>,
+) -> Option<Hash> {
+    let mut width = leaf_count;
+    let mut level = 0;
+    while width > 1 {
+        let mut next = Vec::with_capacity(nodes.len());
+        let mut k = 0;
+        while k < nodes.len() {
+            let (i, hash) = nodes[k];
+            if i % 2 == 1 {
+                next.push((i / 2, hash_node(&sibling(level, i - 1)?, &hash)));
+            } else if i + 1 == width {
+                next.push((i / 2, hash));
+            } else if nodes.get(k + 1).is_some_and(|&(j, _)| j == i + 1) {
+                next.push((i / 2, hash_node(&hash, &nodes[k + 1].1)));
+                k += 1;
+            } else {
+                next.push((i / 2, hash_node(&hash, &sibling(level, i + 1)?)));
+            }
+            k += 1;
+        }
+        nodes = next;
+        width = width.div_ceil(2);
+        level += 1;
+    }
+    Some(nodes[0].1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +418,60 @@ mod tests {
         assert!(Proof::from_bytes(&bytes[..15]).is_none());
         assert!(Proof::from_bytes(&bytes[..bytes.len() - 1]).is_none());
         assert!(Proof::from_bytes(&[bytes.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn multiproof_verifies_every_subset() {
+        for n in 1..=9 {
+            let data = leaves(n);
+            let tree = MerkleTree::new(&data).unwrap();
+            let root = tree.root();
+            for mask in 1u32..(1 << n) {
+                let indices: Vec<usize> = (0..n).filter(|&i| mask & (1 << i) != 0).collect();
+                let picked: Vec<&Vec<u8>> = indices.iter().map(|&i| &data[i]).collect();
+                let proof = tree.multiproof(&indices).unwrap();
+                assert!(proof.verify(&root, &picked), "n = {n}, indices = {indices:?}");
+                let separate: usize = indices.iter().map(|&i| tree.proof(i).unwrap().siblings.len()).sum();
+                assert!(proof.siblings.len() <= separate);
+            }
+        }
+    }
+
+    #[test]
+    fn multiproof_of_every_leaf_needs_no_siblings() {
+        let data = leaves(13);
+        let tree = MerkleTree::new(&data).unwrap();
+        let all: Vec<usize> = (0..13).collect();
+        let proof = tree.multiproof(&all).unwrap();
+        assert!(proof.siblings.is_empty());
+        assert!(proof.verify(&tree.root(), &data));
+    }
+
+    #[test]
+    fn multiproof_rejects_tampering() {
+        let data = leaves(11);
+        let tree = MerkleTree::new(&data).unwrap();
+        let root = tree.root();
+        let proof = tree.multiproof(&[1, 4, 9]).unwrap();
+        let picked = [&data[1], &data[4], &data[9]];
+        assert!(proof.verify(&root, &picked));
+        assert!(!proof.verify(&root, &[&data[1], &data[4], &data[8]]));
+        assert!(!proof.verify(&root, &[&data[4], &data[1], &data[9]]));
+        assert!(!proof.verify(&root, &picked[..2]));
+        assert!(!MultiProof { indices: vec![1, 4, 10], ..proof.clone() }.verify(&root, &picked));
+        assert!(!MultiProof { leaf_count: 12, ..proof.clone() }.verify(&root, &picked));
+        for s in 0..proof.siblings.len() {
+            let mut tampered = proof.clone();
+            tampered.siblings[s][0] ^= 1;
+            assert!(!tampered.verify(&root, &picked), "sibling {s}");
+        }
+        let mut extra = proof.clone();
+        extra.siblings.push([0; 32]);
+        assert!(!extra.verify(&root, &picked));
+        assert!(tree.multiproof(&[]).is_none());
+        assert!(tree.multiproof(&[4, 1]).is_none());
+        assert!(tree.multiproof(&[1, 1]).is_none());
+        assert!(tree.multiproof(&[11]).is_none());
     }
 
     #[test]

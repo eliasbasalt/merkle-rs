@@ -71,6 +71,7 @@ invalid
 | `tree.len()` | Number of leaves. |
 | `tree.leaf_hashes()` | The hashed leaves in order. Search it to find which index to prove. |
 | `tree.proof(i)` | Proof for leaf `i`. `None` if `i` is out of range. |
+| `tree.multiproof(&indices)`, `MultiProof::verify(&root, &leaves)` | One proof for several leaves. Indices must be strictly increasing; leaves are given in the same order. |
 | `proof.verify(&root, leaf)` | `true` only if the proof is well formed and leads to `root`. Takes the raw leaf. |
 | `proof.verify_leaf_hash(&root, &hash)` | Same, given the leaf's hash instead of its data. |
 | `proof.compute_root(leaf)` | The root the proof implies, or `None` if it's malformed. Useful when any of several recent roots is acceptable. |
@@ -87,6 +88,19 @@ offset  size     field
 ```
 
 `k` is at most `ceil(log2 n)`. A level contributes no sibling when the node is the odd one out, which is why the verifier needs the leaf count, and why the root has to commit to it. A proof for a tree of a million leaves is 656 bytes.
+
+## Proving many leaves at once
+
+A batch of separate proofs repeats every sibling the paths share, and sends hashes the verifier could compute from two proven neighbours. `multiproof` sends each needed hash once. In a tree of a million leaves:
+
+| Leaves proven | Separate proofs | One multiproof |
+| ---: | ---: | ---: |
+| 10, scattered | 200 hashes | 163 hashes |
+| 100, scattered | 1,998 hashes | 1,297 hashes |
+| 1,000, scattered | 19,979 hashes | 9,795 hashes |
+| 1,000, consecutive | 20,000 hashes | 17 hashes |
+
+Prover and verifier share one walk up the tree, so the siblings are consumed in exactly the order they were produced. A test proves every subset of leaves in every tree of up to 9 leaves, and checks that changing any sibling, index, leaf or the leaf count fails.
 
 ## Performance
 
@@ -109,7 +123,6 @@ Building costs one SHA-256 per leaf and one per inner node. Verifying costs one 
 ## Limits
 
 - The whole tree is held in memory, about 64 bytes per leaf across all levels. There is no incremental append; adding a leaf means building a new tree.
-- One leaf per proof. Proving many leaves repeats the shared upper siblings; multiproofs aren't implemented.
 - SHA-256 only.
 
 ## Changelog and license
