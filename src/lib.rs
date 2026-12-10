@@ -9,6 +9,8 @@
 //! verifier walks the tree shape that count implies, so the count has to be bound to the root.
 //! Otherwise a proof for leaf 2 of 3 can be rewritten as a proof for leaf 1 of 2 and still verify.
 
+#![warn(missing_docs)]
+
 // Runs the README's code blocks as doctests, so the example there can't drift from the API.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
@@ -16,12 +18,16 @@ struct ReadmeDoctests;
 
 use sha2::{Digest, Sha256};
 
+/// A SHA-256 digest: a leaf hash, an inner node or a root.
 pub type Hash = [u8; 32];
 
 const LEAF_PREFIX: u8 = 0x00;
 const NODE_PREFIX: u8 = 0x01;
 const ROOT_PREFIX: u8 = 0x02;
 
+/// `SHA-256(0x00 || data)`, the hash a leaf contributes to the tree. Exposed so leaf hashes
+/// computed elsewhere can be matched against [`MerkleTree::leaf_hashes`] or fed to
+/// [`MerkleTree::from_leaf_hashes`].
 pub fn hash_leaf(data: &[u8]) -> Hash {
     Sha256::new().chain_update([LEAF_PREFIX]).chain_update(data).finalize().into()
 }
@@ -44,6 +50,8 @@ fn hash_node(left: &Hash, right: &Hash) -> Hash {
         .into()
 }
 
+/// A binary Merkle tree over a non-empty list of leaves, holding every level so any proof can
+/// be produced without rehashing.
 #[derive(Debug, Clone)]
 pub struct MerkleTree {
     // levels[0] holds the leaf hashes, the last level holds only the root.
@@ -80,6 +88,7 @@ impl MerkleTree {
         Some(MerkleTree { levels })
     }
 
+    /// The 32-byte root. It commits to every leaf and to the number of leaves.
     pub fn root(&self) -> Hash {
         hash_root(&self.levels.last().unwrap()[0], self.len())
     }
@@ -90,14 +99,17 @@ impl MerkleTree {
         &self.levels[0]
     }
 
+    /// The number of leaves.
     pub fn len(&self) -> usize {
         self.levels[0].len()
     }
 
+    /// Always `false`: a tree can't be built from zero leaves.
     pub fn is_empty(&self) -> bool {
         false
     }
 
+    /// The inclusion proof for leaf `index`, or `None` if `index` is out of range.
     pub fn proof(&self, index: usize) -> Option<Proof> {
         if index >= self.len() {
             return None;
@@ -115,10 +127,15 @@ impl MerkleTree {
     }
 }
 
+/// Proof that one leaf is in a tree with a given root, at a given position, in a tree of a given
+/// size.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proof {
+    /// Position of the leaf, counting from 0.
     pub index: usize,
+    /// Number of leaves in the tree. The verifier needs it to know which levels have no sibling.
     pub leaf_count: usize,
+    /// Sibling hashes from the bottom level up, skipping levels where the node is the odd one out.
     pub siblings: Vec<Hash>,
 }
 
@@ -148,6 +165,8 @@ impl Proof {
         Some(Proof { index, leaf_count, siblings: siblings.to_vec() })
     }
 
+    /// `true` only if `leaf` (the raw bytes, not their hash) is leaf `index` of a `leaf_count`-leaf
+    /// tree with this root, and every sibling is used exactly once.
     pub fn verify(&self, root: &Hash, leaf: &[u8]) -> bool {
         self.compute_root(leaf).is_some_and(|r| &r == root)
     }

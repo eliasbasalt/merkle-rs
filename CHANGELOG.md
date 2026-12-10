@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- Every public item has a doc comment, and the crate warns on missing ones so it stays that way.
+
 ## 0.2.0
 
 ### Breaking
